@@ -1,10 +1,10 @@
 /* Antigüedad en PagoTIC a partir de data-desde. Esa fecha no se muestra.
    El texto del HTML es el respaldo si este archivo no corre.
-   Con la página abierta, el valor se refresca cada 10 segundos. */
+   Con la página abierta, el valor se refresca cada segundo. */
 (function () {
   "use strict";
 
-  var INTERVALO_RELOJ_MS = 10000;
+  var INTERVALO_ESCRITURA_MS = 14;
 
   function parseFechaLocal(iso) {
     var partes = String(iso || "").replace(/^\s+|\s+$/g, "").split("-");
@@ -45,7 +45,7 @@
   }
 
   function diferencia(desde, hasta) {
-    var vacio = { anios: 0, meses: 0, dias: 0, horas: 0, minutos: 0 };
+    var vacio = { anios: 0, meses: 0, dias: 0, horas: 0, minutos: 0, segundos: 0 };
     if (!desde || !hasta || isNaN(desde.getTime()) || isNaN(hasta.getTime())) return vacio;
     if (hasta.getTime() < desde.getTime()) return vacio;
 
@@ -76,13 +76,18 @@
 
     var horas = hasta.getHours() - ancla.getHours();
     var minutos = hasta.getMinutes() - ancla.getMinutes();
+    var segundos = hasta.getSeconds() - ancla.getSeconds();
+    if (segundos < 0) {
+      minutos -= 1;
+      segundos += 60;
+    }
     if (minutos < 0) {
       horas -= 1;
       minutos += 60;
     }
     if (horas < 0) horas += 24;
 
-    return { anios: anios, meses: meses, dias: dias, horas: horas, minutos: minutos };
+    return { anios: anios, meses: meses, dias: dias, horas: horas, minutos: minutos, segundos: segundos };
   }
 
   function etiqueta(cantidad, singular, plural) {
@@ -97,7 +102,8 @@
     if (diff.meses > 0) partes.push(etiqueta(diff.meses, "mes", "meses"));
     if (diff.dias > 0) partes.push(etiqueta(diff.dias, "día", "días"));
     if (diff.horas > 0) partes.push(etiqueta(diff.horas, "hora", "horas"));
-    partes.push(etiqueta(diff.minutos, "minuto", "minutos"));
+    if (diff.minutos > 0) partes.push(etiqueta(diff.minutos, "minuto", "minutos"));
+    partes.push(etiqueta(diff.segundos, "segundo", "segundos"));
     if (partes.length === 1) return partes[0];
     return partes.slice(0, -1).join(", ") + " y " + partes[partes.length - 1];
   }
@@ -124,15 +130,24 @@
 
     function frenarReloj() {
       if (!reloj) return;
-      window.clearInterval(reloj);
+      window.clearTimeout(reloj);
       reloj = null;
+    }
+
+    function programarReloj() {
+      if (motion && motion.matches) return;
+      if (typeof document.hidden === "boolean" && document.hidden) return;
+      var espera = 1000 - (Date.now() % 1000) + 15;
+      reloj = window.setTimeout(function () {
+        reloj = null;
+        pintarAntiguedad();
+        programarReloj();
+      }, espera);
     }
 
     function arrancarReloj() {
       if (reloj) return;
-      if (motion && motion.matches) return;
-      if (typeof document.hidden === "boolean" && document.hidden) return;
-      reloj = window.setInterval(pintarAntiguedad, INTERVALO_RELOJ_MS);
+      programarReloj();
     }
 
     if (nodo && !isNaN(desde.getTime())) {
@@ -171,7 +186,7 @@
           window.clearInterval(escritura);
           escritura = null;
         }
-      }, 42);
+      }, INTERVALO_ESCRITURA_MS);
     }
 
     if (motion && motion.addEventListener) {
@@ -187,6 +202,8 @@
         arrancarReloj();
       });
     }
+
+    arrancarEscritura();
 
     if (reduce || !("IntersectionObserver" in window)) return;
 
@@ -209,20 +226,6 @@
     for (i = 0; i < secciones.length; i++) {
       if (!secciones[i].classList.contains("visible")) obs.observe(secciones[i]);
     }
-
-    if (!linea || !textoLinea) return;
-    if (parteVisible(linea, 0.6)) {
-      arrancarEscritura();
-      return;
-    }
-
-    var obsLinea = new IntersectionObserver(function (entries) {
-      if (entries[0] && entries[0].isIntersecting) {
-        arrancarEscritura();
-        obsLinea.disconnect();
-      }
-    }, { threshold: 0.6 });
-    obsLinea.observe(linea);
   }
 
   if (typeof document !== "undefined") iniciar();
